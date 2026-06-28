@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voce — Voice Message Demo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f12;
+    --surface: #1a1a20;
+    --surface2: #22222a;
+    --border: #2e2e38;
+    --accent: #7c6aff;
+    --accent-dim: #4a3faa;
+    --text: #e8e8f0;
+    --text-dim: #8888a0;
+    --danger: #ff5a6e;
+    --green: #3ddc84;
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 0 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  header .logo {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+
+  header .subtitle {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-style: italic;
+  }
+
+  .chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .chat::-webkit-scrollbar { width: 4px; }
+  .chat::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* Chat bubbles */
+  .msg {
+    display: flex;
+    max-width: 85%;
+  }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .msg.assistant { align-self: flex-start; }
+
+  .bubble {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .msg.user .bubble {
+    background: var(--accent-dim);
+    color: var(--text);
+    border-bottom-right-radius: 4px;
+  }
+  .msg.assistant .bubble {
+    background: var(--surface);
+    color: var(--text);
+    border-bottom-left-radius: 4px;
+    border: 1px solid var(--border);
+  }
+
+  /* Voice bar */
+  .voice-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    min-width: 260px;
+    max-width: 340px;
+  }
+  .msg.user .voice-bar {
+    background: var(--accent-dim);
+    border-color: transparent;
+  }
+
+  .play-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .play-btn:hover { background: #8e7dff; }
+  .play-btn:active { transform: scale(0.93); }
+  .play-btn svg { width: 14px; height: 14px; fill: #fff; }
+
+  .waveform-track {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .waveform-bar {
+    flex: 1;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.18);
+    transition: background 0.1s;
+    max-width: 4px;
+  }
+  .waveform-bar.played { background: rgba(255,255,255,0.7); }
+
+  .voice-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .duration {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    min-width: 32px;
+    text-align: right;
+  }
+  .msg.user .duration { color: rgba(255,255,255,0.6); }
+
+  .text-btn {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: transparent;
+    color: rgba(255,255,255,0.7);
+    cursor: pointer;
+    transition: background 0.15s;
+    line-height: 1.4;
+  }
+  .text-btn:hover { background: rgba(255,255,255,0.1); }
+
+  .emotion-tag {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.55);
+    white-space: nowrap;
+  }
+
+  .transcript-block {
+    margin-top: 6px;
+    padding: 8px 12px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--text-dim);
+    line-height: 1.5;
+    display: none;
+  }
+  .transcript-block.open { display: block; }
+
+  /* Recording bar */
+  .recording-strip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    margin-bottom: 8px;
+  }
+  .recording-strip.active { display: flex; }
+
+  .rec-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger);
+    flex-shrink: 0;
+    animation: pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .rec-wave {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+  }
+
+  .rec-bar {
+    flex: 1;
+    max-width: 4px;
+    border-radius: 2px;
+    background: var(--accent);
+    height: 4px;
+    transition: height 0.08s ease;
+  }
+
+  .rec-timer {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    min-width: 40px;
+    text-align: right;
+  }
+
+  .rec-stop {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--danger);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.1s;
+  }
+  .rec-stop:active { transform: scale(0.93); }
+  .rec-stop svg { width: 12px; height: 12px; fill: #fff; }
+
+  /* Draft queue */
+  .draft-queue {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 0;
+    flex-shrink: 0;
+  }
+
+  .draft-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    position: relative;
+  }
+
+  .draft-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--danger);
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .draft-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .draft-emotion {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  /* Input bar */
+  .input-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 12px 0 20px;
+    flex-shrink: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .text-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    resize: none;
+    outline: none;
+    transition: border-color 0.15s;
+    min-height: 42px;
+    max-height: 120px;
+  }
+  .text-input::placeholder { color: var(--text-dim); }
+  .text-input:focus { border-color: var(--accent); }
+
+  .icon-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    color: var(--text-dim);
+  }
+  .icon-btn:hover { background: var(--surface2); color: var(--text); }
+  .icon-btn:active { transform: scale(0.93); }
+  .icon-btn.recording { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  .send-btn {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+  }
+  .send-btn:hover { background: #8e7dff; }
+  .send-btn:disabled { opacity: 0.4; cursor: default; }
+
+  /* Status / error */
+  .status-bar {
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 4px 0;
+    min-height: 20px;
+    flex-shrink: 0;
+  }
+  .status-bar.error { color: var(--danger); }
+
+  /* Loading spinner */
+  .spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 5px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Tooltip */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Scrollbar nicety */
+  .chat { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">voce</div>
+    <div class="subtitle">La voce — 声音 &nbsp;·&nbsp; voice message demo</div>
+  </header>
+
+  <div class="chat" id="chat">
+    <!-- seed messages -->
+    <div class="msg assistant">
+      <div class="bubble">Click the mic button to record a voice message. I'll transcribe it with SenseVoice and render it as a playable voice bar.</div>
+    </div>
+  </div>
+
+  <div class="status-bar" id="status"></div>
+
+  <div class="recording-strip" id="recordingStrip">
+    <div class="rec-dot"></div>
+    <div class="rec-wave" id="recWave"></div>
+    <div class="rec-timer" id="recTimer">0:00</div>
+    <button class="rec-stop" id="recStop" title="Stop recording">
+      <svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="1"/></svg>
+    </button>
+  </div>
+
+  <div class="draft-queue" id="draftQueue"></div>
+
+  <div class="input-row">
+    <textarea class="text-input" id="textInput" placeholder="Type a message…" rows="1"></textarea>
+    <button class="icon-btn" id="micBtn" data-tip="Record voice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="12" rx="3"/>
+        <path d="M19 10a7 7 0 0 1-14 0"/>
+        <line x1="12" y1="19" x2="12" y2="22"/>
+        <line x1="8" y1="22" x2="16" y2="22"/>
+      </svg>
+    </button>
+    <button class="icon-btn send-btn" id="sendBtn" data-tip="Send">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+const API_UPLOAD = '/upload';
+const API_STT    = '/stt';
+const WAVEFORM_BARS = 48;
+const EMOTION_EMOJI = { happy: '😊', sad: '😢', angry: '😠', neutral: '😐', surprised: '😲', fearful: '😨', disgusted: '🤢' };
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let mediaRecorder = null;
+let audioChunks   = [];
+let recTimerID    = null;
+let recSeconds    = 0;
+let analyser      = null;
+let animFrameID   = null;
+let drafts        = [];   // [{blob, url, filename, text, emotion, duration}]
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+const chat          = document.getElementById('chat');
+const status        = document.getElementById('status');
+const micBtn        = document.getElementById('micBtn');
+const sendBtn       = document.getElementById('sendBtn');
+const textInput     = document.getElementById('textInput');
+const recordingStrip = document.getElementById('recordingStrip');
+const recWave       = document.getElementById('recWave');
+const recTimer      = document.getElementById('recTimer');
+const recStop       = document.getElementById('recStop');
+const draftQueue    = document.getElementById('draftQueue');
+
+// ─── Build recording waveform bars ───────────────────────────────────────────
+for (let i = 0; i < WAVEFORM_BARS; i++) {
+  const b = document.createElement('div');
+  b.className = 'rec-bar';
+  recWave.appendChild(b);
+}
+const recBars = Array.from(recWave.querySelectorAll('.rec-bar'));
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function setStatus(msg, isError = false) {
+  status.innerHTML = msg;
+  status.className = 'status-bar' + (isError ? ' error' : '');
+}
+
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function scrollBottom() {
+  chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
+}
+
+function makePlaceholderWaveform(n = WAVEFORM_BARS) {
+  // Generate a realistic-looking fake waveform for playback bars
+  const vals = [];
+  for (let i = 0; i < n; i++) {
+    // Gaussian-ish envelope
+    const pos = i / n;
+    const envelope = Math.sin(pos * Math.PI) * 0.6 + 0.15;
+    const noise = (Math.random() * 0.5 + 0.5);
+    vals.push(Math.max(0.08, Math.min(1, envelope * noise)));
+  }
+  return vals;
+}
+
+// ─── Recording ────────────────────────────────────────────────────────────────
+async function startRecording() {
+  if (mediaRecorder) return;
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    setStatus('Microphone access denied.', true);
+    return;
+  }
+
+  // Web Audio for live waveform
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(stream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  source.connect(analyser);
+
+  audioChunks = [];
+  const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
+
+  mediaRecorder = new MediaRecorder(stream, { mimeType });
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    audioCtx.close();
+    finishRecording();
+  };
+  mediaRecorder.start(100);
+
+  // Timer
+  recSeconds = 0;
+  recTimer.textContent = '0:00';
+  recTimerID = setInterval(() => {
+    recSeconds++;
+    recTimer.textContent = fmtTime(recSeconds);
+  }, 1000);
+
+  // Animate waveform
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  function drawWave() {
+    animFrameID = requestAnimationFrame(drawWave);
+    analyser.getByteFrequencyData(buf);
+    recBars.forEach((bar, i) => {
+      const idx = Math.floor(i * buf.length / recBars.length);
+      const v = buf[idx] / 255;
+      const h = Math.max(4, Math.round(v * 26));
+      bar.style.height = h + 'px';
+    });
+  }
+  drawWave();
+
+  recordingStrip.classList.add('active');
+  micBtn.classList.add('recording');
+  setStatus('Recording…');
+}
+
+function stopRecording() {
+  if (!mediaRecorder) return;
+  clearInterval(recTimerID);
+  cancelAnimationFrame(animFrameID);
+  mediaRecorder.stop();
+  mediaRecorder = null;
+  recordingStrip.classList.remove('active');
+  micBtn.classList.remove('recording');
+  recBars.forEach(b => b.style.height = '4px');
+}
+
+async function finishRecording() {
+  const duration = recSeconds;
+  const ext = audioChunks[0]?.type?.includes('ogg') ? 'ogg' : 'webm';
+  const blob = new Blob(audioChunks, { type: audioChunks[0]?.type || 'audio/webm' });
+  audioChunks = [];
+
+  setStatus('<span class="spinner"></span>Uploading…');
+
+  let filename;
+  try {
+    const fd = new FormData();
+    fd.append('audio', blob, `recording.${ext}`);
+    const res = await fetch(API_UPLOAD, { method: 'POST', body: fd });
+    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    const data = await res.json();
+    filename = data.filename;
+  } catch (e) {
+    setStatus(`Upload error: ${e.message}`, true);
+    return;
+  }
+
+  setStatus('<span class="spinner"></span>Transcribing…');
+
+  let text = '', emotion = 'neutral';
+  try {
+    const res = await fetch(API_STT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audio_path: filename })
+    });
+    if (!res.ok) throw new Error(`STT failed: ${res.status}`);
+    const data = await res.json();
+    text    = data.text    || '';
+    emotion = data.emotion || 'neutral';
+  } catch (e) {
+    // STT failed — still show the voice bar without transcript
+    setStatus(`Transcription unavailable: ${e.message}`, true);
+  }
+
+  const url = URL.createObjectURL(blob);
+  const draft = { blob, url, filename, text, emotion, duration };
+  drafts.push(draft);
+  renderDraftQueue();
+  setStatus('Voice message ready — send it or record another.');
+}
+
+// ─── Draft queue ──────────────────────────────────────────────────────────────
+function renderDraftQueue() {
+  draftQueue.innerHTML = '';
+  drafts.forEach((d, i) => {
+    const el = document.createElement('div');
+    el.className = 'draft-item';
+    const emo = EMOTION_EMOJI[d.emotion] || '🎤';
+    el.innerHTML = `
+      <span style="font-size:18px;">${emo}</span>
+      <span class="draft-label">${d.text ? d.text.slice(0, 60) + (d.text.length > 60 ? '…' : '') : '(no transcript)'}</span>
+      <span class="draft-emotion">${fmtTime(d.duration)}</span>
+      <button class="draft-remove" data-idx="${i}">×</button>
+    `;
+    draftQueue.appendChild(el);
+  });
+
+  // Remove handlers
+  draftQueue.querySelectorAll('.draft-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.idx);
+      URL.revokeObjectURL(drafts[idx].url);
+      drafts.splice(idx, 1);
+      renderDraftQueue();
+    });
+  });
+}
+
+// ─── Voice bar component ──────────────────────────────────────────────────────
+function createVoiceBar(opts) {
+  // opts: { url, duration, text, emotion, side }
+  const { url, duration, text, emotion, side } = opts;
+  const waveVals = makePlaceholderWaveform(WAVEFORM_BARS);
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg ' + side;
+
+  const bar = document.createElement('div');
+  bar.className = 'voice-bar';
+
+  // Play button
+  const playBtn = document.createElement('button');
+  playBtn.className = 'play-btn';
+  playBtn.innerHTML = `<svg viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14"/></svg>`;
+
+  // Waveform track
+  const track = document.createElement('div');
+  track.className = 'waveform-track';
+  waveVals.forEach((v, i) => {
+    const b = document.createElement('div');
+    b.className = 'waveform-bar';
+    b.style.height = Math.max(4, Math.round(v * 24)) + 'px';
+    track.appendChild(b);
+  });
+  const bars = Array.from(track.querySelectorAll('.waveform-bar'));
+
+  // Meta (duration + buttons)
+  const meta = document.createElement('div');
+  meta.className = 'voice-meta';
+
+  const durEl = document.createElement('div');
+  durEl.className = 'duration';
+  durEl.textContent = fmtTime(duration);
+
+  const emoEl = document.createElement('div');
+  emoEl.className = 'emotion-tag';
+  emoEl.textContent = (EMOTION_EMOJI[emotion] || '🎤') + ' ' + (emotion || 'neutral');
+
+  meta.appendChild(durEl);
+  if (emotion && emotion !== 'neutral') meta.appendChild(emoEl);
+
+  let textBtn;
+  if (text) {
+    textBtn = document.createElement('button');
+    textBtn.className = 'text-btn';
+    textBtn.textContent = '文';
+    textBtn.title = 'Toggle transcript';
+    meta.appendChild(textBtn);
+  }
+
+  bar.appendChild(playBtn);
+  bar.appendChild(track);
+  bar.appendChild(meta);
+  wrapper.appendChild(bar);
+
+  // Transcript block
+  let transcriptEl;
+  if (text) {
+    transcriptEl = document.createElement('div');
+    transcriptEl.className = 'transcript-block';
+    transcriptEl.textContent = text;
+    // The transcript goes below the voice bar but inside the msg div
+    const inner = document.createElement('div');
+    inner.style.display = 'flex';
+    inner.style.flexDirection = 'column';
+    inner.style.gap = '4px';
+    inner.style.maxWidth = '340px';
+    // Reconstruct
+    wrapper.innerHTML = '';
+    inner.appendChild(bar);
+    inner.appendChild(transcriptEl);
+    wrapper.appendChild(inner);
+
+    textBtn.addEventListener('click', () => {
+      transcriptEl.classList.toggle('open');
+      textBtn.style.opacity = transcriptEl.classList.contains('open') ? '1' : '';
+    });
+  }
+
+  // Playback
+  const audio = new Audio(url);
+  let playing = false;
+  let progressAnim = null;
+
+  function updateProgress() {
+    if (!audio.duration) return;
+    const pct = audio.currentTime / audio.duration;
+    const idx = Math.floor(pct * bars.length);
+    bars.forEach((b, i) => {
+      b.classList.toggle('played', i < idx);
+    });
+    durEl.textContent = fmtTime(Math.floor(audio.currentTime));
+  }
+
+  function startProgress() {
+    function tick() {
+      updateProgress();
+      if (playing) progressAnim = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (playing) {
+      audio.pause();
+      playing = false;
+      cancelAnimationFrame(progressAnim);
+      playBtn.innerHTML = `<svg viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14"/></svg>`;
+    } else {
+      audio.play();
+      playing = true;
+      playBtn.innerHTML = `<svg viewBox="0 0 16 16"><rect x="3" y="2" width="4" height="12"/><rect x="9" y="2" width="4" height="12"/></svg>`;
+      startProgress();
+    }
+  });
+
+  track.addEventListener('click', e => {
+    if (!audio.duration) return;
+    const rect = track.getBoundingClientRect();
+    const pct = (e.clientX - rect.left) / rect.width;
+    audio.currentTime = pct * audio.duration;
+    updateProgress();
+  });
+
+  audio.addEventListener('ended', () => {
+    playing = false;
+    cancelAnimationFrame(progressAnim);
+    playBtn.innerHTML = `<svg viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14"/></svg>`;
+    bars.forEach(b => b.classList.remove('played'));
+    durEl.textContent = fmtTime(duration);
+  });
+
+  return wrapper;
+}
+
+// ─── Sending ──────────────────────────────────────────────────────────────────
+function sendAll() {
+  const txt = textInput.value.trim();
+
+  if (!txt && drafts.length === 0) return;
+
+  // Send text message if any
+  if (txt) {
+    const el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = `<div class="bubble">${escHtml(txt)}</div>`;
+    chat.appendChild(el);
+    textInput.value = '';
+    textInput.style.height = '';
+  }
+
+  // Send each draft voice message
+  drafts.forEach(d => {
+    const el = createVoiceBar({
+      url:      d.url,
+      duration: d.duration,
+      text:     d.text,
+      emotion:  d.emotion,
+      side:     'user'
+    });
+    chat.appendChild(el);
+  });
+
+  // Simulate assistant response after a brief delay
+  if (drafts.length > 0 || txt) {
+    const lastEmotion = drafts.length > 0 ? drafts[drafts.length - 1].emotion : null;
+    const lastText    = drafts.length > 0 ? drafts[drafts.length - 1].text : null;
+    setTimeout(() => simulateReply(lastText, lastEmotion), 800);
+  }
+
+  drafts = [];
+  renderDraftQueue();
+  setStatus('');
+  scrollBottom();
+}
+
+function simulateReply(text, emotion) {
+  const el = document.createElement('div');
+  el.className = 'msg assistant';
+  let reply = 'Got your voice message!';
+  if (text) reply += ` You said: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`;
+  if (emotion && emotion !== 'neutral') reply += ` (detected emotion: ${emotion} ${EMOTION_EMOJI[emotion] || ''})`;
+  el.innerHTML = `<div class="bubble">${escHtml(reply)}</div>`;
+  chat.appendChild(el);
+  scrollBottom();
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── Event listeners ──────────────────────────────────────────────────────────
+micBtn.addEventListener('click', () => {
+  if (mediaRecorder) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+});
+
+recStop.addEventListener('click', stopRecording);
+
+sendBtn.addEventListener('click', sendAll);
+
+textInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendAll();
+  }
+});
+
+textInput.addEventListener('input', () => {
+  textInput.style.height = 'auto';
+  textInput.style.height = Math.min(textInput.scrollHeight, 120) + 'px';
+});
+
+// ─── Demo: pre-render a fake assistant voice bar ──────────────────────────────
+(function seedDemoVoiceBar() {
+  // Create a fake audio blob (short silence) just so playback control works
+  const sampleRate = 8000;
+  const numSamples = sampleRate * 2; // 2 seconds of silence
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  function writeStr(off, str) { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); }
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+  const blob = new Blob([buffer], { type: 'audio/wav' });
+  const url = URL.createObjectURL(blob);
+  const el = createVoiceBar({
+    url,
+    duration: 7,
+    text: 'こんにちは！これはSenseVoiceによる文字起こしのデモです。感情検出も対応しています。',
+    emotion: 'happy',
+    side: 'assistant'
+  });
+  chat.appendChild(el);
+  scrollBottom();
+})();
+</script>
+</body>
+</html>
